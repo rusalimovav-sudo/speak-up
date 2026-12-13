@@ -320,6 +320,9 @@ function chunksFromEnd(en) {
   return out;
 }
 
+// какие числа тренировать на слух в уроке темы
+const NUM_BY_TOPIC = { money: ['price'], cafe: ['price'], restaurant: ['price'], shopping: ['price'], taxi: ['price', 'time'], transport: ['time', 'price'],
+  hotel: ['room', 'time', 'date'], apartment: ['date', 'time'], airport: ['gate', 'time'], plane: ['gate', 'time'], connect: ['phone'], sightseeing: ['time', 'price'], car: ['price', 'date'] };
 function buildLesson(idx) {
   const L = DATA.lessons[idx]; const s = srs(); const steps = []; const used = new Set();
   const P = (item, mode) => { used.add(item.en); return { t: 'prompt', item, mode }; };
@@ -361,11 +364,12 @@ function buildLesson(idx) {
 
   // 3+4. новые фразы с интервалами внутри урока; ядро и старые фразы — заполнители между повторами
   const verb = DATA.verb(L.verb);
-  const coreItems = verb ? verb.cells.map(([en]) => ITEMS.get(en)) : [];
+  // для поездки — только настоящее время (+ ? −); полная таблица — в уроках с core: 'all'
+  const coreItems = verb ? verb.cells.slice(0, L.core === 'all' ? 9 : 3).map(([en]) => ITEMS.get(en)) : [];
   let recall = [];
   const boxOf = it => s[it.en] ? s[it.en].box : -1;
   if (L.type !== 'topic') recall = shuffle(pool.filter(it => !newSet.has(it.en) && !due.includes(it))).sort((a, b) => boxOf(a) - boxOf(b)).slice(0, L.type === 'trip' ? 16 : 10);
-  const patItems = shuffle((DATA.patterns || []).filter(p => topicIds.some(id => p.topics.includes(id))).flatMap(p => p.groups.flatMap(g => g.items))).slice(0, 4).map(it => ITEMS.get(it.en));
+  const patItems = shuffle((DATA.patterns || []).filter(p => topicIds.some(id => p.topics.includes(id))).flatMap(p => p.groups.flatMap(g => g.items))).slice(0, L.core === 'all' ? 4 : 6).map(it => ITEMS.get(it.en));
   const older = shuffle([...ITEMS.values()].filter(it => it.kind === 'say' && s[it.en] && !newSet.has(it.en) && !due.includes(it) && !recall.includes(it))).slice(0, 4);
   const fillers = [];
   const ci = shuffle(coreItems), rc = shuffle(recall), ol = [...older, ...patItems];
@@ -373,7 +377,7 @@ function buildLesson(idx) {
 
   if (newItems.length || fillers.length) {
     steps.push({ t: 'phase', name: newItems.length ? 'Новые фразы' : 'Вспоминаем' });
-    if (verb) steps.push({ t: 'narr', ru: `Между новыми фразами — глагол ${verb.verb}: настоящее, прошедшее и будущее.` });
+    if (verb) steps.push({ t: 'narr', ru: L.core === 'all' ? `Между новыми фразами — глагол ${verb.verb}: настоящее, прошедшее и будущее.` : `Между новыми фразами — глагол ${verb.verb} и готовые конструкции.` });
     const gaps = [1, 3, 10, 30];
     const pending = []; let ni = 0, fi = 0, k = 0;
     while (ni < newItems.length || pending.length) {
@@ -396,10 +400,17 @@ function buildLesson(idx) {
   }
 
   // 4b. понять и ответить: вопрос собеседника на слух -> твой ответ вслух
-  const qa = shuffle(topicIds.flatMap(id => DATA.topic(id).hear.filter(x => x[2]))).slice(0, L.type === 'topic' ? 5 : 6);
+  const qa = shuffle(topicIds.flatMap(id => DATA.topic(id).hear.filter(x => x[2]))).slice(0, 10);
   if (qa.length) {
     steps.push({ t: 'phase', name: 'Понять и ответить' }, { t: 'narr', ru: 'Теперь тебя спрашивают. Послушай и ответь по-английски.' });
     qa.forEach(([en, ru, rEn, rRu]) => { used.add(rEn); steps.push({ t: 'qa', en, ru, rEn, rRu }); });
+  }
+
+  // 4c. числа на слух: цены, время, номера — по теме урока
+  const numCats = [...new Set(topicIds.flatMap(id => NUM_BY_TOPIC[id] || []))];
+  if (numCats.length) {
+    steps.push({ t: 'phase', name: 'Числа на слух' }, { t: 'narr', ru: 'Послушай и скажи число вслух.' });
+    for (let i = 0; i < 4; i++) steps.push({ t: 'num', cat: numCats[i % numCats.length] });
   }
 
   // 5. сборка — всё вперемешку
@@ -426,6 +437,7 @@ function estimateMin(lesson) {
     else if (st.t === 'intro') { const ch = chunksFromEnd(st.item.en); sec += 6 + w * 0.42 * 3.3 + pauseFor(st.item.en) / 1000 + ch.reduce((a, c) => a + words(c) * 0.42 + pauseFor(c) / 1000, 0); }
     else if (st.t === 'rep') sec += w * 0.42 + pauseFor(st.en) / 1000;
     else if (st.t === 'line') sec += w * 0.42 + 0.5;
+    else if (st.t === 'num') sec += 9;
     else if (st.t === 'qa') sec += 5 + words(st.en) * 0.84 + words(st.rEn) * 0.42 + pauseFor(st.rEn) / 1000;
   }
   return Math.max(1, Math.round(sec / 60));
@@ -474,7 +486,7 @@ function showEn(en, marks, force) {
   el.innerHTML = marks ? w.map((x, i) => `<span class="w ${marks[i] ? 'ok' : 'no'}">${h(x)}</span>`).join('') : h(en);
 }
 
-const isCheck = st => st.t === 'prompt' || st.t === 'role' || st.t === 'intro' || st.t === 'qa';
+const isCheck = st => st.t === 'prompt' || st.t === 'role' || st.t === 'intro' || st.t === 'qa' || st.t === 'num';
 // незаконченный урок хранится в телефоне: шаги, позиция и результаты — можно продолжить с того же места
 function saveRun(run) {
   if (!run || run.finished) return;
@@ -618,6 +630,21 @@ async function runStep(st, ctx, run) {
       await speak('Ответь: ' + spoken(st.rRu), { lang: 'ru', cue: true }, ctx);
       showEn('');
       await checkAnswer(st.rEn, ITEMS.get(st.rEn), 'qa', run, ctx, false);
+      return;
+    }
+    case 'num': {
+      // число без текста -> ты говоришь его вслух -> проверка цифр -> ответ на экране. В счёт урока не идёт.
+      const c = NUM_CATS[st.cat].gen();
+      ru.textContent = c.ru + ': скажи число'; showEn(''); heard.textContent = ''; setState('speak', 'Слушай число');
+      await speak(c.say, { voice: 'B' }, ctx);
+      if (S.mic && RecAPI) {
+        setState('mic', 'Скажи число!');
+        const alts = await listen(6000, ctx);
+        if (typeof alts === 'string') heard.innerHTML = `<span class="verdict no">${MICERR[alts]}</span>`;
+        else { const r = numbersCheck(c, alts || []); heard.innerHTML = r.heard ? `Ты сказал: «${h(r.heard)}» <span class="verdict ${r.ok ? 'ok' : 'no'}">${r.ok ? 'верно' : 'не то число'}</span>` : '<span class="verdict no">Не расслышал</span>'; }
+      } else { setState('you', 'Скажи вслух'); await sleep(3000, ctx); }
+      showEn(c.show); setState('speak', 'Ещё раз');
+      await speak(c.say, { voice: 'B' }, ctx); await sleep(500, ctx);
       return;
     }
     case 'rep':
