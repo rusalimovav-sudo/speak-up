@@ -13,7 +13,7 @@ const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
 const spoken = en => en.replace(/\s*\(.*\)\s*$/, '').trim();       // "Whaddya want? (What do you want?)" -> озвучиваем только первую часть
 const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 
-const APP_VERSION = { n: 12, date: '14.12.2026' };   // при выпуске менять вместе с VERSION в sw.js
+const APP_VERSION = { n: 13, date: '14.12.2026' };   // при выпуске менять вместе с VERSION в sw.js
 const verText = () => `версия ${APP_VERSION.n} от ${APP_VERSION.date}`;
 
 const store = {
