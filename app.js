@@ -13,6 +13,9 @@ const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retur
 const spoken = en => en.replace(/\s*\(.*\)\s*$/, '').trim();       // "Whaddya want? (What do you want?)" -> озвучиваем только первую часть
 const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 
+const APP_VERSION = { n: 12, date: '14.12.2026' };   // при выпуске менять вместе с VERSION в sw.js
+const verText = () => `версия ${APP_VERSION.n} от ${APP_VERSION.date}`;
+
 const store = {
   get(k, def) { try { const v = localStorage.getItem('su_' + k); return v ? JSON.parse(v) : def; } catch { return def; } },
   set(k, v) { try { localStorage.setItem('su_' + k, JSON.stringify(v)); } catch { /* хранилище недоступно */ } },
@@ -726,6 +729,7 @@ function viewLesson() {
         <div><b>${i + 1}. ${h(lessonTitle(x))}</b><div class="muted small">Неделя ${x.week} · глагол ${h(x.verb)}</div></div>
         <span class="pill ${lessonStatus(i, p)}">${{ done: 'пройден', now: 'сейчас', '': x.type === 'review' ? 'повтор' : x.type === 'trip' ? 'поездка' : 'тема' }[lessonStatus(i, p)]}</span></div>`).join('')}</div>
     </div>`;
+  $('#view').insertAdjacentHTML('beforeend', `<div class="appver">Speak Up · ${verText()}</div>`);
   $('#startBtn').onclick = () => startLesson(idx);
   if (sr) $('#resumeBtn').onclick = () => startLesson(sr.idx, true);
   $('#optMic').onchange = e => { S.mic = e.target.checked; saveSettings(); };
@@ -761,6 +765,11 @@ function viewSettings() {
       <div class="row"><span class="muted small">Скорость диктора</span>${[0.8, 0.95, 1.1].map(r => `<button class="chip ${S.rate === r ? 'on' : ''}" data-rate="${r}">${r === 0.8 ? 'медленно' : r === 0.95 ? 'обычно' : 'быстро'}</button>`).join('')}</div>
       <label class="toggle"><input type="checkbox" id="sMic" ${S.mic && RecAPI ? 'checked' : ''} ${RecAPI ? '' : 'disabled'}> Проверять ответы микрофоном</label>
       <label class="toggle"><input type="checkbox" id="sText" ${S.text ? 'checked' : ''}> Показывать английский текст</label>
+    </div>
+    <div class="card">
+      <h3>О приложении</h3>
+      <div>Speak Up — ${verText()}</div>
+      <div class="muted small">Если номер не поменялся после обновления, закрой приложение полностью и открой снова.</div>
     </div>
     <div class="card">
       <h3>Прогресс</h3>
@@ -1130,6 +1139,13 @@ function viewTopics() {
   $$('[data-d]').forEach(el => el.onclick = () => { DS.open = { t: t.id, di: +el.dataset.d }; DS.result = null; render('dialogs'); });
 }
 
+// плашка над вкладками: новая версия уже скачана, осталось перезапустить
+function showUpdateBanner() {
+  if ($('#update')) return;
+  document.body.insertAdjacentHTML('beforeend', '<div class="update" id="update"><span>Вышла новая версия приложения</span><button class="btn primary" id="updBtn">Обновить</button></div>');
+  $('#updBtn').onclick = () => { if (RUN) saveRun(RUN); location.reload(); };
+}
+
 // ---------- навигация ----------
 const VIEWS = { lesson: viewLesson, listen: viewListen, dialogs: viewDialogs, core: viewCore, topics: viewTopics, settings: viewSettings };
 let TAB = 'lesson';
@@ -1146,5 +1162,13 @@ $('#gear').onclick = () => render(TAB === 'settings' ? 'lesson' : 'settings');
   try { await Promise.all([loadData(), loadClips()]); }
   catch (e) { $('#view').innerHTML = `<div class="card"><h2>Не удалось загрузить фразы</h2><div class="muted">Проверь интернет и открой приложение ещё раз.</div></div>`; console.error(e); return; }
   migrateProgress(); updateStreak(); render('lesson');
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  $('#ver').textContent = 'v' + APP_VERSION.n;
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) { hadController = true; return; }   // первая установка — обновлять нечего
+      showUpdateBanner();
+    });
+    navigator.serviceWorker.register('sw.js').then(reg => reg.update()).catch(() => { });
+  }
 })();

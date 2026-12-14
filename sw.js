@@ -4,7 +4,7 @@ const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest'
   'data/core.json', 'data/travel.json', 'data/social.json', 'data/lessons.json', 'data/patterns.json', 'audio/index.json',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
-self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))));
   self.clients.claim();
